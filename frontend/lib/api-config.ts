@@ -10,10 +10,18 @@ export const isBackendConfigured = Boolean(apiConfig.baseUrl)
 export const canUploadDocuments = isBackendConfigured
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${apiConfig.baseUrl}${path}`, {
-    ...init,
-    headers: { 'Content-Type': 'application/json', ...init?.headers },
-  })
+  let res: Response
+  try {
+    res = await fetch(`${apiConfig.baseUrl}${path}`, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', ...init?.headers },
+    })
+  } catch (error: unknown) {
+    if (error instanceof TypeError) {
+      throw new Error('Could not complete the backend request. Check Flask, MongoDB, and the FRONTEND_ORIGIN CORS setting.')
+    }
+    throw error
+  }
   if (!res.ok) {
     const body = await res.json().catch(() => null) as { error?: string } | null
     throw new Error(body?.error ?? `Request failed (${res.status})`)
@@ -57,6 +65,12 @@ export async function uploadDocument<T>(file: File, workspaceId: string): Promis
     throw new Error(response?.error ?? `Upload failed (${res.status})`)
   }
   return res.json() as Promise<T>
+}
+
+export function documentUrl(workspaceId: string, documentId: string, download = false): string {
+  const path = `${apiConfig.endpoints.uploadDocument}/${encodeURIComponent(workspaceId)}/documents/${encodeURIComponent(documentId)}`
+  const url = `${apiConfig.baseUrl}${path}`
+  return download ? `${url}?download=1` : url
 }
 
 export async function deleteDocument(workspaceId: string, documentId: string): Promise<void> {

@@ -24,4 +24,5 @@ Set `NEXT_PUBLIC_API_URL=http://localhost:5000` when running the Next.js app so 
 - `DELETE /api/workspaces/<workspace_id>`
 - `POST /api/workspaces/<workspace_id>/documents`
 - `GET /api/workspaces/<workspace_id>/documents/<document_id>`
+- `GET /api/workspaces/<workspace_id>/documents/<document_id>?download=1` (force a file download; the default response is inline when supported)
 - `DELETE /api/workspaces/<workspace_id>/documents/<document_id>`

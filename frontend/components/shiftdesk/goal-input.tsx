@@ -23,11 +23,15 @@ export function GoalInput({
   onSample,
   onReturn,
   hasWorkspaces,
+  creating = false,
+  syncError,
 }: {
   onCreate: (v: GoalFormValues) => void
   onSample: () => void
   onReturn?: () => void
   hasWorkspaces: boolean
+  creating?: boolean
+  syncError?: string | null
 }) {
   const reduce = useReducedMotion()
   const [goal, setGoal] = useState('')
@@ -40,6 +44,7 @@ export function GoalInput({
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
+    if (creating) return
     const next: typeof errors = {}
     if (goal.trim().length < 3) next.goal = 'Describe your goal in a few words to continue.'
     if (deadline && deadline < todayISO()) next.deadline = 'Choose today or a future date.'
@@ -68,7 +73,7 @@ export function GoalInput({
         {hasWorkspaces && onReturn && (
           <button type="button" onClick={onReturn} className="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground">
             <ArrowLeft className="size-4" aria-hidden="true" />
-            Back to my desk
+            Back to my workspaces
           </button>
         )}
       </header>
@@ -155,15 +160,17 @@ export function GoalInput({
         <motion.div variants={item} className="mt-12 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
           <button
             type="submit"
-            className="group inline-flex items-center gap-3 rounded-full bg-primary px-7 py-4 text-sm font-medium text-primary-foreground shadow-[0_8px_24px_-12px_rgba(36,37,34,0.5)] transition-all hover:gap-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+            disabled={creating}
+            className="group inline-flex items-center gap-3 rounded-full bg-primary px-7 py-4 text-sm font-medium text-primary-foreground shadow-[0_8px_24px_-12px_rgba(36,37,34,0.5)] transition-all hover:gap-4 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-60"
           >
-            Create my workspace
+            {creating ? 'Saving workspace…' : 'Create my workspace'}
             <ArrowRight className="size-4" aria-hidden="true" />
           </button>
-          <button type="button" onClick={onSample} className="rounded-full px-5 py-4 text-sm text-foreground underline decoration-foreground/30 underline-offset-4 transition-colors hover:decoration-foreground">
+          <button type="button" disabled={creating} onClick={onSample} className="rounded-full px-5 py-4 text-sm text-foreground underline decoration-foreground/30 underline-offset-4 transition-colors hover:decoration-foreground disabled:opacity-60">
             Explore sample workspace
           </button>
         </motion.div>
+        {syncError && <p role="alert" className="mt-5 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">{syncError}</p>}
       </motion.form>
     </motion.section>
   )

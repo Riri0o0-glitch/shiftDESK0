@@ -10,7 +10,7 @@ import { IconButton, SectionHeading, fieldCls } from '../primitives'
 
 const STATUS_LABEL: Record<MilestoneStatus, string> = { upcoming: 'Upcoming', 'in-progress': 'In progress', completed: 'Completed' }
 
-export function MilestonesSection({ workspace, update }: { workspace: Workspace; update: WorkspaceUpdater }) {
+export function MilestonesSection({ workspace, update, index = '03' }: { workspace: Workspace; update: WorkspaceUpdater; index?: string }) {
   const [adding, setAdding] = useState(false)
 
   const save = (m: Milestone) =>
@@ -26,7 +26,7 @@ export function MilestonesSection({ workspace, update }: { workspace: Workspace;
     <section id="milestones" aria-labelledby="milestones-heading" className="scroll-mt-28">
       <SectionHeading
         id="milestones-heading"
-        index="03"
+        index={index}
         title="Milestones"
         aside={
           !adding && (

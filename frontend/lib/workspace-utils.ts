@@ -1,4 +1,4 @@
-import type { Workspace, WorkspaceType, Task, Milestone } from './types'
+import type { CalendarEvent, Workspace, WorkspaceType, Task, Milestone } from './types'
 
 export const uid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -18,29 +18,183 @@ export function progressOf(w: Workspace) {
 }
 
 export function todayISO() {
-  const d = new Date()
-  const off = d.getTimezoneOffset()
-  return new Date(d.getTime() - off * 60000).toISOString().slice(0, 10)
+  return localISODate(new Date())
 }
 
 export function daysUntil(iso: string) {
-  const [y, m, d] = iso.split('-').map(Number)
-  const target = new Date(y, m - 1, d).getTime()
+  const target = parseLocalISODate(iso)
+  if (!target) return Number.NaN
   const now = new Date()
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-  return Math.round((target - today) / 86400000)
+  return Math.round((target.getTime() - today) / 86400000)
 }
 
 export function formatDate(iso: string, opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' }) {
-  const [y, m, d] = iso.split('-').map(Number)
-  return new Date(y, m - 1, d).toLocaleDateString('en-US', opts)
+  const date = parseLocalISODate(iso)
+  return date ? date.toLocaleDateString('en-US', opts) : 'Invalid Date'
 }
 
 export function addDaysISO(days: number) {
   const d = new Date()
   d.setDate(d.getDate() + days)
-  const off = d.getTimezoneOffset()
-  return new Date(d.getTime() - off * 60000).toISOString().slice(0, 10)
+  return localISODate(d)
+}
+
+export interface WorkspaceTaskItem {
+  workspace: Workspace
+  task: Task
+}
+
+export function buildCalendarEvents(workspaces: Workspace[], today = todayISO()): CalendarEvent[] {
+  const events: CalendarEvent[] = []
+
+  for (const workspace of workspaces) {
+    for (const task of workspace.tasks) {
+      if (!task.deadline || !parseLocalISODate(task.deadline)) continue
+      events.push({
+        id: `${workspace.id}:task:${task.id}`,
+        kind: 'task',
+        workspaceId: workspace.id,
+        workspaceName: workspace.name,
+        date: task.deadline,
+        title: task.title,
+        status: task.done ? 'completed' : 'pending',
+        task,
+      })
+    }
+
+    if (workspace.type !== 'study') continue
+    const subjects = workspace.studySubjects ?? []
+    const subjectName = (subjectId: string) =>
+      subjects.find((subject) => subject.id === subjectId)?.name ?? 'Unknown subject'
+
+    for (const exam of workspace.studyExams ?? []) {
+      if (!parseLocalISODate(exam.date)) continue
+      events.push({
+        id: `${workspace.id}:exam:${exam.id}`,
+        kind: 'exam',
+        workspaceId: workspace.id,
+        workspaceName: workspace.name,
+        date: exam.date,
+        title: exam.name,
+        status: compareISODate(exam.date, today) < 0 ? 'past' : 'upcoming',
+        subjectName: subjectName(exam.subjectId),
+        exam,
+      })
+    }
+
+    for (const session of workspace.studySessions ?? []) {
+      if (!parseLocalISODate(session.date)) continue
+      const currentSubject = subjects.find((subject) => subject.id === session.subjectId)
+      const sessionSubjectName = currentSubject?.name ?? 'Unknown subject'
+      const topicName = currentSubject?.topics.find((topic) => topic.id === session.topicId)?.title
+      events.push({
+        id: `${workspace.id}:study-session:${session.id}`,
+        kind: 'study-session',
+        workspaceId: workspace.id,
+        workspaceName: workspace.name,
+        date: session.date,
+        title: topicName ? `${sessionSubjectName} · ${topicName}` : sessionSubjectName,
+        status: compareISODate(session.date, today) < 0 ? 'past' : 'upcoming',
+        subjectName: sessionSubjectName,
+        topicName,
+        startTime: session.startTime,
+        endTime: session.endTime,
+        session,
+      })
+    }
+  }
+
+  return events.sort(compareCalendarEvents)
+}
+
+export function groupCalendarEventsByDate(events: CalendarEvent[]) {
+  const groups = new Map<string, CalendarEvent[]>()
+  for (const event of events) {
+    const dayEvents = groups.get(event.date) ?? []
+    dayEvents.push(event)
+    groups.set(event.date, dayEvents)
+  }
+  return groups
+}
+
+function compareCalendarEvents(left: CalendarEvent, right: CalendarEvent) {
+  const dateOrder = compareISODate(left.date, right.date)
+  if (dateOrder) return dateOrder
+
+  if (left.kind === 'study-session' && right.kind === 'study-session') {
+    return left.startTime.localeCompare(right.startTime) || left.title.localeCompare(right.title)
+  }
+
+  const kindOrder: Record<CalendarEvent['kind'], number> = {
+    task: 0,
+    exam: 1,
+    'study-session': 2,
+  }
+  return kindOrder[left.kind] - kindOrder[right.kind] || left.title.localeCompare(right.title)
+}
+
+export function localISODate(date: Date) {
+  const year = String(date.getFullYear()).padStart(4, '0')
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+export function parseLocalISODate(iso: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  if (!match) return null
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null
+
+  const date = new Date(0)
+  date.setFullYear(year, month - 1, day)
+  date.setHours(0, 0, 0, 0)
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null
+  return date
+}
+
+export function compareISODate(left: string, right: string) {
+  return left < right ? -1 : left > right ? 1 : 0
+}
+
+export function startOfWeek(date: Date, weekStartsOn = 0) {
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+  const offset = (start.getDay() - weekStartsOn + 7) % 7
+  start.setDate(start.getDate() - offset)
+  return start
+}
+
+export function endOfWeek(date: Date, weekStartsOn = 0) {
+  const end = startOfWeek(date, weekStartsOn)
+  end.setDate(end.getDate() + 6)
+  return end
+}
+
+export function getMonthCalendarDays(month: Date, weekStartsOn = 0) {
+  const firstDay = new Date(month.getFullYear(), month.getMonth(), 1)
+  const leadingDays = (firstDay.getDay() - weekStartsOn + 7) % 7
+  const dayCount = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
+  const gridDayCount = Math.ceil((leadingDays + dayCount) / 7) * 7
+
+  return Array.from({ length: gridDayCount }, (_, index) =>
+    new Date(month.getFullYear(), month.getMonth(), index - leadingDays + 1),
+  )
+}
+
+export function groupTasksByDeadline(workspaces: Workspace[]) {
+  const groups = new Map<string, WorkspaceTaskItem[]>()
+  for (const workspace of workspaces) {
+    for (const task of workspace.tasks) {
+      if (!task.deadline || !parseLocalISODate(task.deadline)) continue
+      const tasks = groups.get(task.deadline) ?? []
+      tasks.push({ workspace, task })
+      groups.set(task.deadline, tasks)
+    }
+  }
+  return groups
 }
 
 export function formatBytes(bytes: number) {
@@ -83,7 +237,7 @@ export function createWorkspace(input: {
   const now = Date.now()
   const starter = STARTERS[input.type]
   const tasks: Task[] = input.withStarter
-    ? starter.tasks.map((title, i) => ({ id: uid(), title, done: false, createdAt: now + i }))
+    ? starter.tasks.map((title, i) => ({ id: uid(), title, done: false, createdAt: now + i, priority: 'medium' }))
     : []
   const milestones: Milestone[] = input.withStarter
     ? starter.milestones.map((title, i) => ({ id: uid(), title, status: i === 0 ? 'in-progress' : 'upcoming' }))
@@ -119,6 +273,7 @@ export function createSampleWorkspace(): Workspace {
     done,
     createdAt: now - (10 - i) * 3600000,
     completedAt: done ? now - (5 - i) * 3600000 : undefined,
+    priority: 'medium',
   })
   return {
     id: uid(),

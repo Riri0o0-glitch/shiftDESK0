@@ -17,7 +17,7 @@ export function SettingsDialog({
   onClose: () => void
   workspace: Workspace
   update: WorkspaceUpdater
-  onDelete: () => void
+  onDelete: () => Promise<boolean>
 }) {
   return (
     <Modal open={open} onClose={onClose} title="Workspace settings">
@@ -26,7 +26,7 @@ export function SettingsDialog({
   )
 }
 
-function SettingsForm({ workspace, update, onClose, onDelete }: { workspace: Workspace; update: WorkspaceUpdater; onClose: () => void; onDelete: () => void }) {
+function SettingsForm({ workspace, update, onClose, onDelete }: { workspace: Workspace; update: WorkspaceUpdater; onClose: () => void; onDelete: () => Promise<boolean> }) {
   const [name, setName] = useState(workspace.name)
   const [goal, setGoal] = useState(workspace.goal)
   const [description, setDescription] = useState(workspace.description)
@@ -34,15 +34,21 @@ function SettingsForm({ workspace, update, onClose, onDelete }: { workspace: Wor
   const [deadline, setDeadline] = useState(workspace.deadline ?? '')
   const [confirm, setConfirm] = useState(false)
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   return (
     <form
       className="space-y-4"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault()
         if (!name.trim() || !goal.trim()) return setError('Name and goal are required.')
-        update((w) => ({ ...w, name: name.trim(), goal: goal.trim(), description: description.trim(), type, deadline: deadline || undefined }))
-        onClose()
+        setSaving(true)
+        setError('')
+        const saved = await update((w) => ({ ...w, name: name.trim(), goal: goal.trim(), description: description.trim(), type, deadline: deadline || undefined }))
+        setSaving(false)
+        if (saved) onClose()
+        else setError('Workspace changes could not be saved. Check the connection and try again.')
       }}
     >
       <Field id="s-name" label="Name">
@@ -77,7 +83,7 @@ function SettingsForm({ workspace, update, onClose, onDelete }: { workspace: Wor
         <p className="font-medium text-foreground">Storage</p>
         <p className="mt-1">
           {isBackendConfigured
-            ? 'Workspace data is saved in the connected MongoDB database.'
+            ? 'Workspace changes are stored in MongoDB after the backend confirms the save.'
             : 'No backend is connected, so workspace data is saved in this browser.'}
         </p>
       </div>
@@ -86,13 +92,27 @@ function SettingsForm({ workspace, update, onClose, onDelete }: { workspace: Wor
         {confirm ? (
           <div className="flex items-center gap-2 text-xs">
             <span>Delete permanently?</span>
-            <button type="button" onClick={onDelete} className="rounded-md bg-destructive px-3 py-1.5 text-primary-foreground">Delete</button>
-            <button type="button" onClick={() => setConfirm(false)} className="rounded-md px-2 py-1.5 text-muted-foreground hover:bg-secondary">Keep</button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={async () => {
+                setDeleting(true)
+                const deleted = await onDelete()
+                setDeleting(false)
+                if (!deleted) setError('Workspace could not be deleted. Check the connection and try again.')
+              }}
+              className="rounded-md bg-destructive px-3 py-1.5 text-primary-foreground disabled:opacity-60"
+            >
+              {deleting ? 'Deleting…' : 'Delete'}
+            </button>
+            <button type="button" disabled={deleting} onClick={() => setConfirm(false)} className="rounded-md px-2 py-1.5 text-muted-foreground hover:bg-secondary disabled:opacity-60">Keep</button>
           </div>
         ) : (
           <button type="button" onClick={() => setConfirm(true)} className="text-xs text-destructive hover:underline">Delete workspace</button>
         )}
-        <button type="submit" className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground hover:opacity-90">Save changes</button>
+        <button type="submit" disabled={saving} className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground hover:opacity-90 disabled:cursor-wait disabled:opacity-60">
+          {saving ? 'Saving…' : 'Save changes'}
+        </button>
       </div>
     </form>
   )

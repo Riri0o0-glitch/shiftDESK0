@@ -9,6 +9,7 @@ __v0_jsx-dev-runtime.ts
 
 # Environment variables
 .env*.local
+backend/.env
 
 # Common ignores
 node_modules
@@ -16,3 +17,6 @@ node_modules
 *.tsbuildinfo
 .DS_Store
 backend/__pycache__/
+backend/.venv/
+backend/uploads/
+frontend/uploads/

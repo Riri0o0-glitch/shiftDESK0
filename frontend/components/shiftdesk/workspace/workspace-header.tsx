@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Check, ChevronDown, Plus, Settings2, Target } from 'lucide-react'
+import { Check, ChevronDown, LayoutDashboard, Plus, Settings2, Target } from 'lucide-react'
 import type { Workspace } from '@/lib/types'
 import { progressOf } from '@/lib/workspace-utils'
 import { isBackendConfigured } from '@/lib/api-config'
@@ -13,16 +13,22 @@ export function WorkspaceHeader({
   workspace,
   workspaces,
   onSelect,
+  onDashboard,
   onNew,
   onFocus,
   onSettings,
+  syncError,
+  saving,
 }: {
   workspace: Workspace
   workspaces: Workspace[]
   onSelect: (id: string) => void
+  onDashboard: () => void
   onNew: () => void
   onFocus: () => void
   onSettings: () => void
+  syncError: string | null
+  saving: boolean
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -46,6 +52,15 @@ export function WorkspaceHeader({
           Shift<span className="italic text-accent">Desk</span>
         </span>
         <span className="hidden h-5 w-px bg-border sm:inline-block" aria-hidden="true" />
+        <button
+          type="button"
+          aria-label="All workspaces"
+          onClick={onDashboard}
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+        >
+          <LayoutDashboard className="size-4" aria-hidden="true" />
+          <span className="hidden md:inline">Workspaces</span>
+        </button>
 
         <div ref={ref} className="relative min-w-0">
           <button
@@ -114,9 +129,9 @@ export function WorkspaceHeader({
         </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          <span className="hidden items-center gap-1.5 text-xs text-muted-foreground md:inline-flex" title={isBackendConfigured ? 'Workspace data is stored in the connected backend' : 'Data is stored in localStorage on this device'}>
-            <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
-            {isBackendConfigured ? 'Saved to database' : 'Saved in this browser'}
+          <span className="hidden items-center gap-1.5 text-xs text-muted-foreground md:inline-flex" title={syncError ?? (isBackendConfigured ? 'Workspace data is stored in the connected backend' : 'Data is stored in localStorage on this device')}>
+            <span className={`size-1.5 rounded-full ${syncError ? 'bg-destructive' : 'bg-accent'}`} aria-hidden="true" />
+            {syncError ? 'Save failed' : saving ? 'Saving…' : isBackendConfigured ? 'Saved to database' : 'Saved in this browser'}
           </span>
           <button
             type="button"
